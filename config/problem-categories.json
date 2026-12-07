@@ -3,5 +3,10 @@
   {"dir":"real-time","label":"Real-Time Systems","description":"Systems where freshness is the product: counters, rankings and live fan-out."},
   {"dir":"location","label":"Location & Geospatial","description":"Geospatial indexing, matching and routing at city scale."},
   {"dir":"storage","label":"Storage & Data Infrastructure","description":"Durable, scalable storage for files and large objects."},
-  {"dir":"collaboration","label":"Collaboration Systems","description":"Concurrent editing and conflict resolution across many users."}
+  {"dir":"collaboration","label":"Collaboration Systems","description":"Concurrent editing and conflict resolution across many users."},
+  {"dir":"commerce","label":"Commerce & Transactions","description":"Money, orders and stock: correctness under concurrency, idempotency and workflows across many services."},
+  {"dir":"data-platforms","label":"Data Platforms","description":"Moving, syncing, indexing and analysing data across systems at high volume."},
+  {"dir":"read-heavy","label":"Read-Heavy Systems","description":"Lookups that vastly outnumber writes: ID generation, caching and precomputation for low latency."},
+  {"dir":"media","label":"Media & Streaming","description":"Large binary content: upload, transcoding, adaptive streaming and CDN delivery."},
+  {"dir":"platform","label":"Platform & Infrastructure","description":"Internal platforms other teams build on: scheduling, configuration, messaging and model serving."}
 ]

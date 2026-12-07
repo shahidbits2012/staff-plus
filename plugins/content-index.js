@@ -29,6 +29,7 @@ module.exports = function contentIndex() {
             summary: d.frontMatter.summary ?? d.description ?? '',
             status: d.frontMatter.status ?? 'complete',
             difficulty: d.frontMatter.difficulty ?? null,
+            position: d.sidebarPosition ?? 999,
             category,
           };
         });

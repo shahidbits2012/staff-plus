@@ -11,6 +11,7 @@ interface Problem {
   permalink: string;
   summary: string;
   status: string;
+  position: number;
   difficulty: string | null;
   category: string;
 }
@@ -63,7 +64,7 @@ export default function ProblemsIndex(): React.ReactElement {
             .sort((a, b) => {
               if (a.status === 'draft' && b.status !== 'draft') return 1;
               if (a.status !== 'draft' && b.status === 'draft') return -1;
-              return 0;
+              return a.position - b.position;
             });
           if (items.length === 0) return null;
           return (
