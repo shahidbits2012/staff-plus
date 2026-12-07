@@ -1,0 +1,69 @@
+' WebSocket connection management — reference architecture
+' (docs/building-blocks/websocket-connection-management.md, "Reference Architecture (HLD)").
+' Body only: scripts/render-diagrams.mjs adds @startuml/@enduml and the theme
+' (diagrams/themes/{dark,light}.puml), then writes
+' static/img/diagrams/websocket-reference-architecture-{dark,light}.svg.
+'
+' Story: one unicast message from Client A (on server-47) to Client B (on server-182).
+' Arrow colors: $ONLINE = live delivery (1–7), $OFFLINE = recipient offline (8–9),
+' $SIDE = control plane (register / refresh / gap fill).
+
+left to right direction
+
+package "Clients" as CLIENTS {
+  actor "Client A\n(sender)" as CA
+  actor "Client B\n(recipient)" as CB
+}
+
+rectangle "L4 / L7 Load Balancer\nTLS · /ws routing · least-conn" as LB <<edge>>
+
+package "Connection tier  ·  stateful\nholds live sockets · scales on memory" as CONN <<blue>> {
+  rectangle "WS Gateway\nserver-47" as G47
+  rectangle "WS Gateway\nserver-182" as G182
+  rectangle "WS Gateway\nserver-N" as GN
+}
+
+package "Routing state  ·  soft, rebuildable" as ROUTE <<amber>> {
+  database "Connection Registry\nRedis Cluster\nconn:{userId} · topic:{id}:servers" as REG
+  queue "stream:server-47" as S47
+  queue "stream:server-182" as S182
+  queue "stream:server-N" as SN
+}
+
+package "Business tier  ·  stateless\nauthz · validate · fan-out · scales on CPU" as BIZ <<purple>> {
+  rectangle "Backend / Business Service" as SVC
+  database "Durable Store\nmessages · cursors" as DB
+}
+
+cloud "APNs / FCM" as PUSH
+
+' ── Live delivery: A → B (1–7) ─────────────────────────
+CA -[$ONLINE,thickness=2]-> LB : <color:$ONLINE><b>1</b> WSS frame</color>
+LB -[$ONLINE,thickness=2]-> G47
+G47 -[$ONLINE,thickness=2]-> SVC : <color:$ONLINE><b>2</b> inbound frame (gRPC)</color>
+SVC -[$ONLINE,thickness=2]-> DB : <color:$ONLINE><b>3</b> persist</color>
+SVC -[$ONLINE,thickness=2]-> REG : <color:$ONLINE><b>4</b> lookup B → server-182</color>
+SVC -[$ONLINE,thickness=2]-> S182 : <color:$ONLINE><b>5</b> XADD</color>
+S182 -[$ONLINE,thickness=2,norank]-> G182 : <color:$ONLINE><b>6</b> XREADGROUP</color>
+G182 -[$ONLINE,thickness=2,norank]-> CB : <color:$ONLINE><b>7</b> push frame</color>
+
+' ── Recipient offline (8–9) ────────────────────────────
+SVC -[$OFFLINE,thickness=2]-> PUSH : <color:$OFFLINE><b>8</b> no live endpoint</color>
+PUSH .[$OFFLINE,thickness=2,norank].> CB : <color:$OFFLINE><b>9</b> OS push</color>
+
+' ── Control plane ──────────────────────────────────────
+CB -[$SIDE]-> LB
+LB -[$SIDE]-> G182
+LB -[$SIDE]-> GN
+G47 .[$SIDE].> REG : register ·\nrefresh 60s
+G182 .[$SIDE].> REG
+GN .[$SIDE].> REG
+S47 .[$SIDE,norank].> G47
+SN .[$SIDE,norank].> GN
+CB .[$SIDE,norank].> DB : reconnect:\ngap fill from cursor
+
+legend bottom
+  <color:$ONLINE><b>━ 1–7 live delivery</b></color>: the gateway only forwards frames; the stateless service persists, looks up B's server, and writes to that server's own stream
+  <color:$OFFLINE><b>━ 8–9 offline</b></color>: no live endpoint in the registry → wake the device through APNs / FCM
+  <color:$SIDE><b>┅ control plane</b></color>: gateways register and refresh endpoints (heartbeats stay in gateway memory); each gateway reads only its own stream
+endlegend

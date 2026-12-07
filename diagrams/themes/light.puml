@@ -1,0 +1,71 @@
+' Light theme — mirrors the --vt-* tokens in src/css/custom.css (html[data-theme='light']).
+' Fills are the token color mixed ~10% into white; band tints ~4–5%.
+'
+' Role colors (shared by both themes):
+'   service = blue · data store = green · Kafka = amber · edge = purple · external = red
+' Flow variables used by diagram bodies for arrow colors:
+!$ONLINE = "#0969da"
+!$OFFLINE = "#bc4c00"
+!$REST = "#8250df"
+!$SIDE = "#656d76"
+!$STORE = "#1a7f37"
+!$QUEUE = "#9a6700"
+!$EXT = "#cf222e"
+
+skinparam backgroundColor transparent
+skinparam shadowing false
+skinparam roundCorner 10
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 13
+skinparam defaultFontColor #24292f
+skinparam ArrowColor #656d76
+skinparam ArrowFontColor #656d76
+skinparam ArrowFontSize 11
+skinparam ArrowThickness 1.2
+skinparam package {
+  ' Band tints by color name: <<blue>>, <<amber>>, <<purple>>
+  FontStyle bold
+  BackgroundColor<<blue>> #f5f9fe
+  BorderColor<<blue>> #a9caf2
+  FontColor<<blue>> #0969da
+  BackgroundColor<<amber>> #faf7f2
+  BorderColor<<amber>> #dccaa6
+  FontColor<<amber>> #9a6700
+  BackgroundColor<<purple>> #faf8fe
+  BorderColor<<purple>> #d3c2f4
+  FontColor<<purple>> #8250df
+}
+skinparam rectangle {
+  BackgroundColor #e6f0fb
+  BorderColor #0969da
+  FontColor #1f2328
+  BackgroundColor<<edge>> #f3eefc
+  BorderColor<<edge>> #8250df
+}
+skinparam database {
+  BackgroundColor #e8f2eb
+  BorderColor #1a7f37
+  FontColor #1f2328
+}
+skinparam queue {
+  BackgroundColor #f3ede0
+  BorderColor #9a6700
+  FontColor #1f2328
+}
+skinparam cloud {
+  BackgroundColor #fae9ea
+  BorderColor #cf222e
+  FontColor #1f2328
+}
+skinparam actor {
+  BackgroundColor #f3eefc
+  BorderColor #8250df
+  FontColor #1f2328
+}
+skinparam legend {
+  BackgroundColor #f6f8fa
+  BorderColor #d0d7de
+  FontColor #24292f
+  FontSize 12
+}
+hide stereotype

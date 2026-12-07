@@ -971,47 +971,9 @@ After all deep dives, the system has evolved from a single Chat Server to a full
 
 #### Architecture Diagram
 
-<DesignPreview file="chat-system.vetora.yaml" height={600} title="Chat System — Final Architecture (Vetora)" />
+<ThemedDiagram name="chat-system-architecture" alt="Chat system final architecture: devices connect through the API Gateway to a real-time hot path (Connection Service, Messaging Service, Redis Cluster, Cassandra), a durable async pipeline (Kafka, Fan-out Worker, Notification Worker, APNs/FCM) and a REST cold path (Chat, User, Inbox and Media services with PostgreSQL, Kafka membership-events and S3)." />
 
-```mermaid
-flowchart LR
-    C[Clients<br/>Phone · Laptop · Tablet] <-->|WS / REST| GW[API Gateway<br/>TLS · JWT · routing]
-
-    GW --> CONN
-    GW --> CHAT
-    GW --> USER
-    GW --> MEDIA
-
-    subgraph hot [Real-time hot path]
-        direction TB
-        CONN[Connection Service] <-->|Redis Streams<br/>one per pod| REDIS_REG[(Redis Cluster<br/>connections · presence<br/>Inbox · receipts)]
-        CONN -->|gRPC| MSG[Messaging Service]
-        MSG <--> REDIS_REG
-        MSG --> CASS[(Cassandra<br/>ciphertext)]
-    end
-
-    subgraph cold [REST cold path]
-        direction TB
-        CHAT[Chat Service] <--> PG[(PostgreSQL<br/>users · chats)]
-        CHAT <--> REDIS_CACHE[(Redis<br/>membership cache)]
-        USER[User Service] <--> PG
-        MEDIA[Media Service] --> S3[(S3<br/>encrypted media)]
-    end
-
-    subgraph async [Durable async pipeline]
-        direction TB
-        KAFKA[(Kafka<br/>message-fanout<br/>notifications)]
-        FANOUT[Fan-out Worker] <--> REDIS_REG
-        FANOUT <--> REDIS_CACHE
-        NOTIFY[Notification Worker]
-    end
-
-    MSG -->|produce| KAFKA
-    KAFKA --> FANOUT
-    FANOUT -->|offline| NOTIFY
-```
-
-**How to read it:** traffic enters from the left. The **hot path** (top) handles real-time messaging — Connection Service, Messaging Service, Redis, and Cassandra. The **cold path** (middle) handles REST operations — Chat Service, User Service, PostgreSQL, and S3. The **async pipeline** (bottom) handles durable fan-out — Kafka feeds the Fan-out Worker, which writes per-device Inbox entries into Redis and triggers notifications for offline users. Data stores sit next to the services that own them, not in a separate layer.
+**How to read it:** traffic enters at the top through the API Gateway. The **hot path** (top band) handles real-time messaging: the numbered steps **1–6** follow one message from `SEND_MESSAGE` to a live push. It is made durable first (Cassandra, then Kafka), then routed through the recipients' per-pod Redis streams. The **async pipeline** (middle band) is the delivery guarantee: steps **7–10** show the Fan-out Worker writing a per-device Inbox entry into Redis and waking offline users through APNs/FCM. The **cold path** (bottom band) serves REST under `/v1/*`: chats, users and presence, Inbox catch-up, and pre-signed media URLs; devices upload encrypted media straight to S3. Dashed lines are lookups or side paths. The diagram source is [`diagrams/chat-system-architecture.puml`](https://github.com/shahidbits2012/staff-plus/blob/main/diagrams/chat-system-architecture.puml).
 
 #### Inter-Service Communication
 

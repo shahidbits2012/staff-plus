@@ -177,52 +177,9 @@ When the system needs to deliver a message to a user, the fan-out worker calls `
 
 The registry answers "where is the user?" and [Server-to-Server Communication](/building-blocks/server-to-server-communication) answers "how does the payload get there?". This section shows how those pieces fit together with the rest of a real-time system. The same shape works for **unicast** (chat: user to user) and **broadcast** (group, room, live stream: one to many).
 
-```mermaid
-graph LR
-    subgraph Clients
-        CA["Client A"]
-        CB["Client B"]
-    end
+<ThemedDiagram name="websocket-reference-architecture" alt="WebSocket reference architecture: clients connect through an L4/L7 load balancer to stateful WS gateways; a stateless business service persists messages, looks up the recipient's gateway in the Redis connection registry, and writes to that gateway's inbox stream on the message bus; offline recipients are woken through APNs/FCM." />
 
-    subgraph Edge
-        LB["L4 / L7 Load Balancer<br/>TLS, /ws routing, least-conn"]
-    end
-
-    subgraph ConnTier["Connection Tier (stateful)"]
-        G1["WS Gateway server-47<br/>holds sockets"]
-        G2["WS Gateway server-182<br/>holds sockets"]
-        GN["WS Gateway server-N"]
-    end
-
-    subgraph Routing["Routing State"]
-        REG[("Connection Registry<br/>Redis Cluster<br/>conn:userId, topic:id:servers")]
-        BUS[["Message Bus<br/>per-server inbox<br/>stream:server-N"]]
-    end
-
-    subgraph BizTier["Business Tier (stateless)"]
-        SVC["Backend / Business Service<br/>authz, validate, persist, fan-out"]
-        DB[("Durable Store<br/>messages, cursors")]
-    end
-
-    PUSH["Push Notification Service<br/>APNs / FCM"]
-
-    CA <-->|WSS| LB
-    CB <-->|WSS| LB
-    LB <--> G1
-    LB <--> G2
-    LB <--> GN
-    G1 -->|"register / heartbeat"| REG
-    G2 -->|"register / heartbeat"| REG
-    G1 -->|"inbound frames (gRPC)"| SVC
-    G2 -->|"inbound frames (gRPC)"| SVC
-    SVC -->|persist| DB
-    SVC -->|"lookup recipients"| REG
-    SVC -->|"XADD stream:server-182"| BUS
-    BUS -->|"XREADGROUP"| G2
-    BUS -->|"XREADGROUP"| G1
-    SVC -->|"recipient offline"| PUSH
-    PUSH -.->|"OS push"| CB
-```
+**How to read it:** the blue arrows **1–7** follow one message from Client A (connected to `server-47`) to Client B (connected to `server-182`). The gateway only forwards the frame; the stateless service persists it, looks up B's endpoint in the registry, and writes to `stream:server-182`, which only that gateway reads. The orange arrows **8–9** are the fallback when B has no live endpoint. Dashed grey lines are the control plane: gateways register endpoints and refresh them in batches; client heartbeats never reach the registry. Diagram source: [`diagrams/websocket-reference-architecture.puml`](https://github.com/shahidbits2012/staff-plus/blob/main/diagrams/websocket-reference-architecture.puml).
 
 The load balancer choice (L4 pass-through vs L7 with path routing and auth on the upgrade) is covered in [API Gateway](/building-blocks/api-gateway). Offline delivery via APNs/FCM is covered in [Push Notifications](/building-blocks/push-notifications).
 

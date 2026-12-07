@@ -13,7 +13,8 @@
     "serve": "docusaurus serve",
     "write-translations": "docusaurus write-translations",
     "write-heading-ids": "docusaurus write-heading-ids",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "diagrams": "NODE_USE_ENV_PROXY=1 NODE_NO_WARNINGS=1 node scripts/render-diagrams.mjs"
   },
   "dependencies": {
     "@docusaurus/core": "3.10.2",

@@ -1,0 +1,34 @@
+.figure {
+  margin: 1.5rem 0;
+}
+
+.frame {
+  display: block;
+  padding: 1rem;
+  border: 1px solid var(--vt-border);
+  border-radius: 12px;
+  background: var(--vt-bg);
+  cursor: zoom-in;
+}
+
+.frame:focus-visible {
+  outline: 2px solid var(--vt-blue);
+  outline-offset: 2px;
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.caption {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+}
+
+@media print {
+  .caption {
+    display: none;
+  }
+}

@@ -1,0 +1,79 @@
+' Chat System — final architecture (docs/problems/messaging/chat-system.md §5.10).
+' Body only: scripts/render-diagrams.mjs wraps it in @startuml/@enduml and
+' prepends diagrams/themes/{dark,light}.puml, then writes
+' static/img/diagrams/chat-system-architecture-{dark,light}.svg.
+'
+' Layout: three stacked bands (hot path, async pipeline, cold path). Back-edges
+' use [norank] so they do not reorder the bands.
+' Arrow colors come from the theme: $ONLINE (steps 1–6), $OFFLINE (7–10),
+' $REST (cold path), $SIDE (lookups / side paths).
+
+actor "Devices\nphone · laptop · tablet" as DEV
+rectangle "API Gateway\nTLS · JWT · /ws + /v1 routing" as GW <<edge>>
+
+package "Real-time hot path" as HOT <<blue>> {
+  rectangle "Connection Service\nWebSocket · ~640K conn / pod" as CONN
+  rectangle "Messaging Service\nvalidate · persist · route" as MSG
+  database "Cassandra\nciphertext + outbox row" as CASS
+  database "Redis Cluster\nconn registry · presence · receipts\nper-pod streams · inbox:{clientId}\nmembership cache" as RRT
+}
+
+package "Durable async pipeline" as ASYNC <<amber>> {
+  queue "Kafka\nmessage-fanout (key = chatId)" as KF
+  rectangle "Fan-out Worker\nidempotent on messageId + clientId" as FAN
+  queue "Kafka\nnotifications" as KN
+  rectangle "Notification Worker" as NOTIF
+  cloud "APNs / FCM" as PUSH
+}
+
+package "REST cold path  ·  /v1/*" as COLD <<purple>> {
+  rectangle "Chat Service" as CHAT
+  rectangle "User Service\nprofiles · keys · presence" as USER
+  rectangle "Inbox Service\nGET /v1/inbox · ACK" as INBOX
+  rectangle "Media Service\npre-signed URLs" as MEDIA
+  database "PostgreSQL\nusers · clients · chats" as PG
+  queue "Kafka\nmembership-events" as KM
+  database "S3\nencrypted media" as S3
+}
+
+' ── Entry ─────────────────────────────────────────────
+DEV -[$REST,thickness=2]right-> GW : <color:$REST>WebSocket · REST</color>
+DEV .[$SIDE,norank].> S3 : PUT encrypted blob\n(pre-signed URL)
+
+' ── Online send path (1–6) ────────────────────────────
+GW -[$ONLINE,thickness=2]down-> CONN : <color:$ONLINE><b>1</b> SEND_MESSAGE</color>
+CONN -[$ONLINE,thickness=2]right-> MSG : <color:$ONLINE><b>2</b> gRPC</color>
+MSG -[$ONLINE,thickness=2]right-> CASS : <color:$ONLINE><b>3</b> persist</color>
+MSG -[$ONLINE,thickness=2]down-> RRT : <color:$ONLINE><b>5</b> check membership,</color>\n<color:$ONLINE>XADD to recipient pod streams</color>
+RRT -[$ONLINE,thickness=2,norank]-> CONN : <color:$ONLINE><b>6</b> pod reads its stream,</color>\n<color:$ONLINE>pushes NEW_MESSAGE</color>
+CONN .[$SIDE].> RRT : register endpoint\nZADD conn:{userId}
+MSG -[$ONLINE,thickness=2]down-> KF : <color:$ONLINE><b>4</b> produce (acks=all)</color>
+
+' ── Durable / offline path (7–10) ─────────────────────
+KF -[$OFFLINE,thickness=2]right-> FAN : <color:$OFFLINE><b>7</b> consume</color>
+FAN -[$OFFLINE,thickness=2,norank]-> RRT : <color:$OFFLINE><b>8</b> ZADD inbox:{clientId}</color>
+FAN -[$OFFLINE,thickness=2]right-> KN : <color:$OFFLINE><b>9</b> no live endpoint</color>
+KN -[$OFFLINE,thickness=2]down-> NOTIF
+NOTIF -[$OFFLINE,thickness=2]left-> PUSH : <color:$OFFLINE><b>10</b> wake-up push</color>
+
+' ── Cold path ─────────────────────────────────────────
+GW -[$REST,thickness=2]down-> COLD : <color:$REST>REST</color>
+CHAT -[$REST]down-> PG
+CHAT -[$REST,norank]-> RRT : <color:$REST>refresh</color>\n<color:$REST>membership cache</color>
+CHAT -[$REST]down-> KM : <color:$REST>membership change</color>
+USER -[$REST]down-> PG
+MEDIA -[$REST]down-> S3 : <color:$REST>lifecycle</color>
+USER .[$SIDE,norank].> RRT : presence lookup
+INBOX .[$SIDE,norank].> RRT : read · ZREM on ACK
+
+' Keep the bands stacked vertically.
+RRT -[hidden]down- KF
+PUSH -[hidden]down- CHAT
+KF -[hidden]down- CHAT
+
+legend bottom
+  <color:$ONLINE><b>━ 1–6 online delivery</b></color>: durable first (3, 4), then live push through per-pod Redis streams (5, 6)
+  <color:$OFFLINE><b>━ 7–10 offline catch-up</b></color>: per-device Inbox write, wake-up push; the device later syncs via the Inbox Service
+  <color:$REST><b>━ REST</b></color>: /v1/* cold path   ·   <color:$SIDE><b>┅ dashed</b></color>: lookup or side path
+  Boxes: <color:$ONLINE>service</color> · <color:$STORE>data store</color> · <color:$QUEUE>Kafka topic</color> · <color:$REST>edge</color> · <color:$EXT>external</color>
+endlegend
